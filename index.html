@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MO_Chat Ultimate</title>
+<link rel="icon" href="favion.ico.jfif" type="image/x-icon">
+
+<style>
+*{box-sizing:border-box;margin:0;padding:0;font-family:Segoe UI;}
+body{display:flex;height:100vh;background:#0f172a;color:white;}
+#preloader{position:fixed;top:0;left:0;width:100%;height:100%;background:#0f172a;display:flex;justify-content:center;align-items:center;z-index:9999;}
+#preloader div{width:50px;height:50px;border:5px solid #2563eb;border-top:5px solid #22c55e;border-radius:50%;animation:spin 1s linear infinite;}
+@keyframes spin{0%{transform:rotate(0deg);}100%{transform:rotate(360deg);}}
+.sidebar{width:260px;background:#020617;padding:10px;overflow-y:auto;border-right:1px solid rgba(255,255,255,0.1);}
+.newChat{background:#2563eb;padding:10px;border-radius:10px;text-align:center;cursor:pointer;margin-bottom:10px;}
+.searchBox{margin-bottom:10px;}
+.searchBox input{width:100%;padding:8px;border-radius:8px;border:none;background:rgba(255,255,255,0.1);color:white;}
+.chatItem{padding:10px;background:rgba(255,255,255,0.05);border-radius:10px;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;}
+.chatItem span{cursor:pointer;}
+.chatItem button{background:none;border:none;color:red;cursor:pointer;}
+.main{flex:1;display:flex;flex-direction:column;}
+.header{padding:12px;display:flex;justify-content:space-between;align-items:center;background:rgba(255,255,255,0.05);font-weight:bold;}
+.header button{background:#ef4444;border:none;padding:6px 10px;border-radius:6px;cursor:pointer;color:white;}
+.container{flex:1;display:flex;gap:10px;padding:10px;flex-wrap:wrap;}
+.box{flex:1 1 45%;min-width:300px;background:rgba(255,255,255,0.05);border-radius:15px;display:flex;flex-direction:column;max-height:80vh;}
+.box-header{padding:10px;text-align:center;border-bottom:1px solid rgba(255,255,255,0.1);}
+.chat{flex:1;overflow-y:auto;padding:10px;display:flex;flex-direction:column;gap:4px;}
+.msg{padding:10px;border-radius:10px;margin:6px 0;max-width:80%;white-space:pre-wrap;}
+.user-msg{background:#2563eb;margin-left:auto;}
+.bot-msg{background:rgba(255,255,255,0.08);}
+img{max-width:250px;border-radius:10px;margin-top:5px;}
+.input-box{display:flex;padding:10px;gap:10px;flex-wrap:wrap;}
+input{flex:1;padding:12px;border-radius:10px;border:none;background:rgba(255,255,255,0.1);color:white;}
+button{border:none;border-radius:10px;cursor:pointer;padding:10px;}
+.send{background:#22c55e;}
+.mic{background:#f59e0b;}
+.upload{background:#8b5cf6;}
+@media screen and (max-width:768px){
+  .container{flex-direction:column;}
+  .box{width:100%;min-height:200px;}
+  .msg{font-size:14px;padding:10px;}
+  input{font-size:14px;padding:10px;}
+  button{padding:8px;}
+}
+</style>
+</head>
+
+<body>
+
+<div id="preloader"><div></div></div>
+
+<div class="sidebar">
+  <div class="newChat" onclick="newChat()">+ New Chat</div>
+  <div class="searchBox"><input type="text" id="searchChat" placeholder="Search chats..." oninput="searchChats()"></div>
+  <div id="chatList"></div>
+</div>
+
+<div class="main">
+  <div class="header">
+    MO_Chat AI
+    <button onclick="clearMessages()">Clear Messages</button>
+  </div>
+
+  <div class="container">
+    <div class="box">
+      <div class="box-header">User</div>
+      <div id="userChat" class="chat"></div>
+    </div>
+
+    <div class="box">
+      <div class="box-header">AI</div>
+      <div id="botChat" class="chat"></div>
+    </div>
+  </div>
+
+  <div class="input-box">
+    <button class="mic" onclick="voice()">🎤</button>
+    <button class="upload" onclick="fileInput.click()">📁</button>
+    <input id="input" placeholder="Ask anything...">
+    <button class="send" onclick="sendMessage()">Send</button>
+    <input type="file" id="fileInput" style="display:none">
+  </div>
+</div>
+
+<script>
+window.addEventListener("load",()=>{document.getElementById("preloader").style.display="none";});
+
+const API_KEY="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";
+const userChat=document.getElementById("userChat");
+const botChat=document.getElementById("botChat");
+const input=document.getElementById("input");
+const fileInput=document.getElementById("fileInput");
+
+let chats=JSON.parse(localStorage.getItem("chats")||"[]");
+let currentChat=null;
+
+function saveChats(){localStorage.setItem("chats",JSON.stringify(chats))}
+
+function newChat(){
+  const chat={id:Date.now(),messages:[]};
+  chats.push(chat); currentChat=chat;
+  saveChats(); renderChats(); loadMessages();
+}
+
+function renderChats(){
+  const list=document.getElementById("chatList"); list.innerHTML="";
+  chats.forEach((chat,index)=>{
+    const div=document.createElement("div"); div.className="chatItem";
+    const title=document.createElement("span");
+    title.innerText=chat.messages[0]?chat.messages[0].content.slice(0,25):"New Chat";
+    title.onclick=()=>{currentChat=chat;loadMessages();}
+    const del=document.createElement("button"); del.innerText="🗑";
+    del.onclick=(e)=>{e.stopPropagation();chats.splice(index,1);if(chats.length===0)newChat();else currentChat=chats[0];saveChats();renderChats();loadMessages();}
+    div.appendChild(title); div.appendChild(del); list.appendChild(div);
+  });
+}
+
+function searchChats(){
+  const term=document.getElementById("searchChat").value.toLowerCase();
+  document.querySelectorAll(".chatItem span").forEach(span=>{
+    span.parentElement.style.display=span.innerText.toLowerCase().includes(term)?"flex":"none";
+  });
+}
+
+function loadMessages(){
+  userChat.innerHTML=""; botChat.innerHTML="";
+  if(!currentChat) return;
+  currentChat.messages.forEach(m=>{
+    const container=m.role==="user"?userChat:botChat;
+    addMessage(container,m.content,m.role==="user"?"user-msg":"bot-msg");
+  });
+}
+
+function addMessage(container,text,type){
+  const div=document.createElement("div"); div.className="msg "+type;
+  if(text.startsWith("IMG:")){
+    const img=document.createElement("img"); img.src=text.replace("IMG:","");
+    div.appendChild(img);
+  }else{ div.innerText=text; }
+  container.appendChild(div); container.scrollTop=container.scrollHeight;
+}
+
+async function askAI(messages){
+  // الإرسال للـ API مع context كامل
+  const res=await fetch("https://openrouter.ai/api/v1/chat/completions",{
+    method:"POST",
+    headers:{"Content-Type":"application/json","Authorization":"Bearer "+API_KEY},
+    body:JSON.stringify({model:"openai/gpt-4o-mini",messages:messages})
+  });
+  const data=await res.json();
+  return data.choices[0].message.content;
+}
+
+async function sendMessage(){
+  const text=input.value.trim(); if(!text||!currentChat) return; input.value="";
+  addMessage(userChat,text,"user-msg");
+  currentChat.messages.push({role:"user",content:text}); saveChats();
+
+  if(text.startsWith("image ")){
+    const prompt=text.replace("image ","");
+    const url="https://image.pollinations.ai/prompt/"+encodeURIComponent(prompt);
+    addMessage(botChat,"IMG:"+url,"bot-msg");
+    currentChat.messages.push({role:"assistant",content:"IMG:"+url}); saveChats(); return;
+  }
+
+  const wait=document.createElement("div"); wait.className="msg bot-msg"; wait.innerText="Thinking...";
+  botChat.appendChild(wait);
+  const reply=await askAI(currentChat.messages);
+  wait.innerText=reply;
+  currentChat.messages.push({role:"assistant",content:reply}); saveChats();
+}
+
+fileInput.onchange=()=>{
+  const file=fileInput.files[0]; if(!file) return;
+  const reader=new FileReader();
+  reader.onload=e=>{
+    const div=document.createElement("div"); div.className="msg user-msg";
+    if(file.type.startsWith("image")){
+      const img=document.createElement("img"); img.src=e.target.result; div.appendChild(img);
+      currentChat.messages.push({role:"user",content:"IMG:"+e.target.result});
+    }else{
+      div.innerText="File: "+file.name;
+      currentChat.messages.push({role:"user",content:"File: "+file.name});
+    }
+    userChat.appendChild(div); userChat.scrollTop=userChat.scrollHeight; saveChats();
+  }
+  reader.readAsDataURL(file);
+}
+
+function clearMessages(){if(!currentChat) return; currentChat.messages=[]; saveChats(); loadMessages();}
+
+function voice(){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR) return alert("Voice not supported");
+  const rec=new SR(); rec.lang="en-US"; rec.start();
+  rec.onresult=e=>{input.value=e.results[0][0].transcript; sendMessage();}
+}
+
+input.addEventListener("keypress",e=>{if(e.key==="Enter")sendMessage()})
+
+renderChats()
+if(chats.length===0) newChat();
+else{currentChat=chats[0]; loadMessages();}
+</script>
+
+</body>
+</html>
